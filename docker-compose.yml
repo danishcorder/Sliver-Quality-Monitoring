@@ -1,0 +1,344 @@
+version: '3.8'
+
+services:
+  # ============================================
+  # DATABASES
+  # ============================================
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: quality-timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: quality_platform
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-quality123}
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ./database/schema:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    networks:
+      - platform
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: quality-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: quality_platform_master
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-quality123}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    networks:
+      - platform
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: quality-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-quality123}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - platform
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # MESSAGE BROKER
+  # ============================================
+  emqx:
+    image: emqx/emqx:5.5
+    container_name: quality-emqx
+    restart: unless-stopped
+    environment:
+      EMQX_NAME: emqx
+      EMQX_HOST: 127.0.0.1
+      EMQX_ZONES: [external]
+    volumes:
+      - emqx_data:/opt/emqx/data
+    ports:
+      - "1883:1883"      # MQTT
+      - "8883:8883"      # MQTT/TLS
+      - "8083:8083"      # WebSocket
+      - "18083:18083"    # Dashboard
+    networks:
+      - platform
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:18083/api/v5/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ============================================
+  # BACKEND SERVICES
+  # ============================================
+  api-gateway:
+    build:
+      context: ./backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: quality-api-gateway
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-quality123}@timescaledb:5432/quality_platform
+      POSTGRES_MASTER_URL: postgresql://postgres:${DB_PASSWORD:-quality123}@postgres:5432/quality_platform_master
+      REDIS_URL: redis://:${REDIS_PASSWORD:-quality123}@redis:6379/0
+      EMQX_HOST: emqx
+      EMQX_PORT: 8883
+      SECRET_KEY: ${JWT_SECRET:-your-256-bit-secret-key-change-in-production}
+      KEYCLOAK_URL: http://keycloak:8080
+    ports:
+      - "8000:8000"
+    networks:
+      - platform
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      emqx:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+
+  calculation-engine:
+    build:
+      context: ./backend/calculation-engine
+      dockerfile: Dockerfile
+    container_name: quality-calculation-engine
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-quality123}@timescaledb:5432/quality_platform
+      REDIS_URL: redis://:${REDIS_PASSWORD:-quality123}@redis:6379/0
+    ports:
+      - "8001:8000"
+    networks:
+      - platform
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+
+  alert-service:
+    build:
+      context: ./backend/alert-service
+      dockerfile: Dockerfile
+    container_name: quality-alert-service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-quality123}@postgres:5432/quality_platform_master
+      REDIS_URL: redis://:${REDIS_PASSWORD:-quality123}@redis:6379/0
+      TWILIO_ACCOUNT_SID: ${TWILIO_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_TOKEN:-}
+      TWILIO_PHONE: ${TWILIO_PHONE:-}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+      FCM_API_KEY: ${FCM_API_KEY:-}
+    ports:
+      - "8002:8000"
+    networks:
+      - platform
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+
+  ml-service:
+    build:
+      context: ./backend/ml-service
+      dockerfile: Dockerfile
+    container_name: quality-ml-service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-quality123}@timescaledb:5432/quality_platform
+      MODEL_PATH: /models
+    ports:
+      - "8003:8000"
+    networks:
+      - platform
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    volumes:
+      - ./ml/models:/models
+      - ./logs:/app/logs
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+
+  # ============================================
+  # FRONTEND APPLICATIONS
+  # ============================================
+  operator-app:
+    build:
+      context: ./frontend/operator-app
+      dockerfile: Dockerfile
+    container_name: quality-operator-app
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    networks:
+      - platform
+    depends_on:
+      - api-gateway
+
+  supervisor-dashboard:
+    build:
+      context: ./frontend/supervisor-dashboard
+      dockerfile: Dockerfile
+    container_name: quality-supervisor-dashboard
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    networks:
+      - platform
+    depends_on:
+      - api-gateway
+
+  # ============================================
+  # IDENTITY & ACCESS MANAGEMENT
+  # ============================================
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: quality-keycloak
+    restart: unless-stopped
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_PASSWORD:-admin}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: ${DB_PASSWORD:-quality123}
+    volumes:
+      - ./security/keycloak/realm-export.json:/opt/keycloak/data/import/realm.json
+      - keycloak_data:/opt/keycloak/data
+    ports:
+      - "8080:8080"
+    networks:
+      - platform
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ============================================
+  # MONITORING
+  # ============================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: quality-prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - platform
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: quality-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+    ports:
+      - "3001:3000"
+    networks:
+      - platform
+    depends_on:
+      - prometheus
+
+  loki:
+    image: grafana/loki:latest
+    container_name: quality-loki
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    networks:
+      - platform
+
+  promtail:
+    image: grafana/promtail:latest
+    container_name: quality-promtail
+    restart: unless-stopped
+    volumes:
+      - /var/log:/var/log
+      - ./monitoring/promtail-config.yml:/etc/promtail/config.yml
+    networks:
+      - platform
+
+  # ============================================
+  # EDGE GATEWAY (Simulated for Demo)
+  # ============================================
+  edge-gateway-simulator:
+    build:
+      context: ./edge/scale-driver
+      dockerfile: Dockerfile.simulator
+    container_name: quality-edge-simulator
+    restart: unless-stopped
+    environment:
+      MQTT_BROKER: emqx
+      MQTT_PORT: 1883
+      MACHINE_ID: CARD-07
+      GATEWAY_ID: GW-CARD-07
+      DEPARTMENT: CARD
+      SHIFT: B
+      LOT_ID: C-2026-0622-014
+      NOMINAL_WEIGHT: 38.30
+    networks:
+      - platform
+    depends_on:
+      - emqx
+    volumes:
+      - ./logs:/app/logs
+
+volumes:
+  timescaledb_data:
+  postgres_data:
+  redis_data:
+  emqx_data:
+  keycloak_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  platform:
+    driver: bridge

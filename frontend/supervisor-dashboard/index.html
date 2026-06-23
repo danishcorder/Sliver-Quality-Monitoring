@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Supervisor Dashboard - Quality Monitoring</title>
+    <style>
+        /* ============================================
+           SUPERVISOR DASHBOARD
+           Real-time visibility into department quality
+        ============================================ */
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 250px 1fr;
+            grid-template-rows: 60px 1fr;
+            min-height: 100vh;
+        }
+
+        /* ============================================
+           SIDEBAR
+        ============================================ */
+        .sidebar {
+            grid-row: 1 / -1;
+            background: #1a1a2e;
+            color: #fff;
+            padding: 20px;
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .logo {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #333;
+        }
+
+        .nav-item {
+            padding: 12px 15px;
+            margin-bottom: 5px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .nav-item:hover {
+            background: #16213e;
+        }
+
+        .nav-item.active {
+            background: #0f3460;
+        }
+
+        .nav-icon {
+            font-size: 20px;
+        }
+
+        /* ============================================
+           HEADER
+        ============================================ */
+        .header {
+            background: #fff;
+            padding: 0 30px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+        }
+
+        .header-title {
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .header-info {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #0f3460;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        /* ============================================
+           MAIN CONTENT
+        ============================================ */
+        .main-content {
+            padding: 30px;
+            overflow-y: auto;
+        }
+
+        /* ============================================
+           KPI CARDS
+        ============================================ */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .kpi-card {
+            background: #fff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            border-left: 4px solid #0f3460;
+        }
+
+        .kpi-card.pass { border-left-color: #4CAF50; }
+        .kpi-card.fail { border-left-color: #f44336; }
+        .kpi-card.warning { border-left-color: #FF9800; }
+        .kpi-card.info { border-left-color: #2196F3; }
+
+        .kpi-label {
+            font-size: 14px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+        .kpi-value {
+            font-size: 36px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .kpi-change {
+            font-size: 14px;
+            margin-top: 5px;
+        }
+
+        .kpi-change.positive { color: #4CAF50; }
+        .kpi-change.negative { color: #f44336; }
+
+        /* ============================================
+           MACHINE HEATMAP
+        ============================================ */
+        .section {
+            background: #fff;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .heatmap {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 15px;
+        }
+
+        .machine-card {
+            background: #f5f5f5;
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+
+        .machine-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .machine-card.pass {
+            background: #e8f5e9;
+            border-color: #4CAF50;
+        }
+
+        .machine-card.fail {
+            background: #ffebee;
+            border-color: #f44336;
+        }
+
+        .machine-card.warning {
+            background: #fff3e0;
+            border-color: #FF9800;
+        }
+
+        .machine-card.offline {
+            background: #f5f5f5;
+            border-color: #ccc;
+            opacity: 0.6;
+        }
+
+        .machine-id {
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .machine-status {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            display: inline-block;
+            margin-bottom: 5px;
+        }
+
+        .machine-status.pass { background: #4CAF50; color: #fff; }
+        .machine-status.fail { background: #f44336; color: #fff; }
+        .machine-status.warning { background: #FF9800; color: #fff; }
+
+        .machine-cv {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .machine-progress {
+            margin-top: 8px;
+            background: #ddd;
+            height: 6px;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .machine-progress-fill {
+            background: #4CAF50;
+            height: 100%;
+            transition: width 0.3s;
+        }
+
+        /* ============================================
+           ALERTS PANEL
+        ============================================ */
+        .alerts-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .alerts-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .alert-item {
+            background: #f5f5f5;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-left: 4px solid #2196F3;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .alert-item:hover {
+            background: #eeeeee;
+        }
+
+        .alert-item.critical {
+            border-left-color: #f44336;
+            background: #ffebee;
+        }
+
+        .alert-item.warning {
+            border-left-color: #FF9800;
+            background: #fff3e0;
+        }
+
+        .alert-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .alert-code {
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .alert-time {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .alert-message {
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 5px;
+        }
+
+        .alert-machine {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .alert-ack {
+            margin-top: 10px;
+            padding: 6px 12px;
+            background: #4CAF50;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .alert-ack:hover {
+            background: #45a049;
+        }
+
+        /* ============================================
+           CHARTS
+        ============================================ */
+        .chart-container {
+            height: 300px;
+            position: relative;
+        }
+
+        .chart-placeholder {
+            width: 100%;
+            height: 100%;
+            background: #f5f5f5;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #999;
+        }
+
+        /* ============================================
+           TABLES
+        ============================================ */
+        .table-container {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #f5f5f5;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #eee;
+        }
+
+        tr:hover {
+            background: #f9f9f9;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            display: inline-block;
+        }
+
+        .badge.pass { background: #e8f5e9; color: #4CAF50; }
+        .badge.fail { background: #ffebee; color: #f44336; }
+        .badge.warning { background: #fff3e0; color: #FF9800; }
+
+        /* ============================================
+           RESPONSIVE
+        ============================================ */
+        @media (max-width: 1200px) {
+            .alerts-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                display: none;
+            }
+
+            .kpi-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* ============================================
+           ANIMATIONS
+        ============================================ */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .live-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #4CAF50;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            margin-right: 5px;
+        }
+
+        .refresh-info {
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <!-- SIDEBAR -->
+        <div class="sidebar">
+            <div class="logo">🏭 Quality Platform</div>
+            <div class="nav-item active">
+                <span class="nav-icon">📊</span>
+                <span>Dashboard</span>
+            </div>
+            <div class="nav-item">
+                <span class="nav-icon">⚠️</span>
+                <span>Alerts</span>
+            </div>
+            <div class="nav-item">
+                <span class="nav-icon">📈</span>
+                <span>Reports</span>
+            </div>
+            <div class="nav-item">
+                <span class="nav-icon">⚙️</span>
+                <span>Settings</span>
+            </div>
+        </div>
+
+        <!-- HEADER -->
+        <div class="header">
+            <div class="header-title">
+                <span class="live-indicator"></span>
+                Supervisor Dashboard - CARD Department
+            </div>
+            <div class="header-info">
+                <div class="refresh-info">
+                    Last updated: <span id="lastUpdate">Just now</span>
+                </div>
+                <div class="user-info">
+                    <div class="user-avatar">SK</div>
+                    <div>
+                        <div style="font-weight: bold;">Supervisor Kumar</div>
+                        <div style="font-size: 12px; color: #666;">Shift B</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MAIN CONTENT -->
+        <div class="main-content">
+            <!-- KPI CARDS -->
+            <div class="kpi-grid">
+                <div class="kpi-card info">
+                    <div class="kpi-label">Total Machines</div>
+                    <div class="kpi-value">12</div>
+                    <div class="kpi-change">11 active, 1 maintenance</div>
+                </div>
+                <div class="kpi-card pass">
+                    <div class="kpi-label">Today's Pass Rate</div>
+                    <div class="kpi-value">94.5%</div>
+                    <div class="kpi-change positive">↑ 2.3% vs yesterday</div>
+                </div>
+                <div class="kpi-card fail">
+                    <div class="kpi-label">Active Alerts</div>
+                    <div class="kpi-value">3</div>
+                    <div class="kpi-change negative">2 critical, 1 warning</div>
+                </div>
+                <div class="kpi-card info">
+                    <div class="kpi-label">Samples Today</div>
+                    <div class="kpi-value">127</div>
+                    <div class="kpi-change">Avg 11.5 per machine</div>
+                </div>
+            </div>
+
+            <!-- MACHINE HEATMAP -->
+            <div class="section">
+                <div class="section-title">
+                    🗺️ Machine Status - Real-time
+                </div>
+                <div class="heatmap" id="machineHeatmap">
+                    <!-- Machine cards will be generated by JavaScript -->
+                </div>
+            </div>
+
+            <!-- ALERTS AND CHARTS -->
+            <div class="alerts-container">
+                <!-- ACTIVE ALERTS -->
+                <div class="section">
+                    <div class="section-title">
+                        🚨 Active Alerts
+                        <span style="background: #f44336; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 14px;">3</span>
+                    </div>
+                    <div class="alerts-list" id="alertsList">
+                        <!-- Alert items will be generated by JavaScript -->
+                    </div>
+                </div>
+
+                <!-- QUALITY TREND -->
+                <div class="section">
+                    <div class="section-title">
+                        📈 Quality Trend (Last 7 Days)
+                    </div>
+                    <div class="chart-container">
+                        <div class="chart-placeholder">
+                            [Chart: Line graph showing CV% trend over 7 days]
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DETAILED TABLE -->
+            <div class="section">
+                <div class="section-title">
+                    📋 Lot Details - Today
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Machine</th>
+                                <th>Lot #</th>
+                                <th>Operator</th>
+                                <th>Shift</th>
+                                <th>Progress</th>
+                                <th>G%</th>
+                                <th>CV%</th>
+                                <th>Verdict</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lotsTable">
+                            <!-- Table rows will be generated by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TOP OFFENDERS -->
+            <div class="section">
+                <div class="section-title">
+                    ⚠️ Top Offenders (Last 7 Days)
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Machine</th>
+                                <th>Fail Count</th>
+                                <th>Avg CV%</th>
+                                <th>Pass Rate</th>
+                                <th>Trend</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="offendersTable">
+                            <!-- Table rows will be generated by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================
+        // MOCK DATA
+        // ============================================
+        const machines = [
+            { id: 'CARD-01', status: 'pass', cv: 0.38, g: 100.15, progress: 100, samples: 11 },
+            { id: 'CARD-02', status: 'fail', cv: 1.85, g: 99.45, progress: 60, samples: 6 },
+            { id: 'CARD-03', status: 'pass', cv: 0.42, g: 100.22, progress: 80, samples: 8 },
+            { id: 'CARD-04', status: 'pass', cv: 0.39, g: 100.08, progress: 90, samples: 9 },
+            { id: 'CARD-05', status: 'warning', cv: 0.95, g: 99.85, progress: 70, samples: 7 },
+            { id: 'CARD-06', status: 'pass', cv: 0.41, g: 100.18, progress: 100, samples: 11 },
+            { id: 'CARD-07', status: 'pass', cv: 0.40, g: 100.32, progress: 70, samples: 7 },
+            { id: 'CARD-08', status: 'pass', cv: 0.43, g: 100.05, progress: 85, samples: 9 },
+            { id: 'CARD-09', status: 'offline', cv: null, g: null, progress: 0, samples: 0 },
+            { id: 'CARD-10', status: 'pass', cv: 0.37, g: 100.25, progress: 95, samples: 10 },
+            { id: 'CARD-11', status: 'pass', cv: 0.44, g: 100.12, progress: 75, samples: 8 },
+            { id: 'CARD-12', status: 'pass', cv: 0.40, g: 100.20, progress: 88, samples: 9 }
+        ];
+
+        const alerts = [
+            {
+                id: 1,
+                code: 'CV_CRIT',
+                severity: 'critical',
+                title: 'CV% critically high',
+                message: 'CV% = 2.45% exceeds 1.5× limit (1.5%) for 3 consecutive lots',
+                machine: 'CARD-02',
+                time: '12 min ago',
+                status: 'open'
+            },
+            {
+                id: 2,
+                code: 'CV_HIGH',
+                severity: 'warning',
+                title: 'CV% above limit',
+                message: 'CV% = 1.85% exceeds limit (1.0%)',
+                machine: 'CARD-05',
+                time: '25 min ago',
+                status: 'open'
+            },
+            {
+                id: 3,
+                code: 'SCALE_OFFLINE',
+                severity: 'critical',
+                title: 'Scale offline',
+                message: 'No data received for 15 minutes',
+                machine: 'CARD-09',
+                time: '15 min ago',
+                status: 'open'
+            }
+        ];
+
+        const lots = [
+            { machine: 'CARD-01', lot: 'C-2026-0622-001', operator: 'Ravi K.', shift: 'B', progress: 100, g: 100.15, cv: 0.38, verdict: 'PASS', status: 'closed' },
+            { machine: 'CARD-02', lot: 'C-2026-0622-002', operator: 'Suresh M.', shift: 'B', progress: 60, g: 99.45, cv: 1.85, verdict: 'FAIL', status: 'open' },
+            { machine: 'CARD-03', lot: 'C-2026-0622-003', operator: 'Kumar R.', shift: 'B', progress: 80, g: 100.22, cv: 0.42, verdict: 'PASS', status: 'open' },
+            { machine: 'CARD-04', lot: 'C-2026-0622-004', operator: 'Vijay S.', shift: 'B', progress: 90, g: 100.08, cv: 0.39, verdict: 'PASS', status: 'open' },
+            { machine: 'CARD-05', lot: 'C-2026-0622-005', operator: 'Ramesh K.', shift: 'B', progress: 70, g: 99.85, cv: 0.95, verdict: 'WARNING', status: 'open' }
+        ];
+
+        const offenders = [
+            { machine: 'CARD-02', failCount: 3, avgCv: 1.72, passRate: 72.3, trend: 'up' },
+            { machine: 'CARD-05', failCount: 2, avgCv: 1.15, passRate: 78.5, trend: 'up' },
+            { machine: 'CARD-09', failCount: 1, avgCv: 0.0, passRate: 0, trend: 'down' }
+        ];
+
+        // ============================================
+        // RENDER FUNCTIONS
+        // ============================================
+        function renderMachineHeatmap() {
+            const container = document.getElementById('machineHeatmap');
+            container.innerHTML = '';
+
+            machines.forEach(machine => {
+                const card = document.createElement('div');
+                card.className = `machine-card ${machine.status}`;
+                card.innerHTML = `
+                    <div class="machine-id">${machine.id}</div>
+                    <div class="machine-status ${machine.status}">${machine.status.toUpperCase()}</div>
+                    ${machine.cv ? `<div class="machine-cv">CV%: ${machine.cv.toFixed(2)}</div>` : '<div class="machine-cv">--</div>'}
+                    <div class="machine-progress">
+                        <div class="machine-progress-fill" style="width: ${machine.progress}%"></div>
+                    </div>
+                `;
+                card.addEventListener('click', () => {
+                    console.log('Machine clicked:', machine.id);
+                    // TODO: Navigate to machine detail
+                });
+                container.appendChild(card);
+            });
+        }
+
+        function renderAlerts() {
+            const container = document.getElementById('alertsList');
+            container.innerHTML = '';
+
+            alerts.forEach(alert => {
+                const item = document.createElement('div');
+                item.className = `alert-item ${alert.severity}`;
+                item.innerHTML = `
+                    <div class="alert-header">
+                        <span class="alert-code">${alert.code}</span>
+                        <span class="alert-time">${alert.time}</span>
+                    </div>
+                    <div class="alert-message">${alert.message}</div>
+                    <div class="alert-machine">📍 ${alert.machine}</div>
+                    ${alert.status === 'open' ? '<button class="alert-ack" onclick="acknowledgeAlert(' + alert.id + ')">✓ ACKNOWLEDGE</button>' : ''}
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        function renderLotsTable() {
+            const tbody = document.getElementById('lotsTable');
+            tbody.innerHTML = '';
+
+            lots.forEach(lot => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td><strong>${lot.machine}</strong></td>
+                    <td>${lot.lot}</td>
+                    <td>${lot.operator}</td>
+                    <td>${lot.shift}</td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <div class="machine-progress" style="flex: 1;">
+                                <div class="machine-progress-fill" style="width: ${lot.progress}%"></div>
+                            </div>
+                            <span>${lot.progress}%</span>
+                        </div>
+                    </td>
+                    <td>${lot.g.toFixed(2)}%</td>
+                    <td>${lot.cv.toFixed(2)}%</td>
+                    <td><span class="badge ${lot.verdict.toLowerCase()}">${lot.verdict}</span></td>
+                    <td>${lot.status}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function renderOffenders() {
+            const tbody = document.getElementById('offendersTable');
+            tbody.innerHTML = '';
+
+            offenders.forEach(offender => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td><strong>${offender.machine}</strong></td>
+                    <td><span style="color: #f44336; font-weight: bold;">${offender.failCount}</span></td>
+                    <td>${offender.avgCv.toFixed(2)}%</td>
+                    <td>${offender.passRate.toFixed(1)}%</td>
+                    <td>${offender.trend === 'up' ? '📈 Deteriorating' : '📉 Improving'}</td>
+                    <td><button class="alert-ack" onclick="investigateMachine('${offender.machine}')">🔍 Investigate</button></td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        // ============================================
+        // ACTIONS
+        // ============================================
+        function acknowledgeAlert(alertId) {
+            console.log('Acknowledging alert:', alertId);
+            // TODO: Send API request
+            alert('Alert acknowledged');
+        }
+
+        function investigateMachine(machineId) {
+            console.log('Investigating machine:', machineId);
+            // TODO: Navigate to machine detail
+            alert(`Investigating ${machineId}`);
+        }
+
+        // ============================================
+        // REAL-TIME UPDATES (Simulated)
+        // ============================================
+        function simulateRealTimeUpdates() {
+            setInterval(() => {
+                // Update timestamp
+                document.getElementById('lastUpdate').textContent = 'Just now';
+
+                // Simulate random machine updates
+                const randomIndex = Math.floor(Math.random() * machines.length);
+                const machine = machines[randomIndex];
+
+                if (machine.status !== 'offline') {
+                    // Fluctuate CV slightly
+                    machine.cv = Math.max(0.3, Math.min(2.0, machine.cv + (Math.random() - 0.5) * 0.1));
+                    machine.g = 100 + (Math.random() - 0.5) * 2;
+
+                    // Update status based on CV
+                    if (machine.cv > 1.5) {
+                        machine.status = 'fail';
+                    } else if (machine.cv > 1.0) {
+                        machine.status = 'warning';
+                    } else {
+                        machine.status = 'pass';
+                    }
+                }
+
+                // Re-render
+                renderMachineHeatmap();
+
+            }, 5000); // Update every 5 seconds
+        }
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+        function init() {
+            renderMachineHeatmap();
+            renderAlerts();
+            renderLotsTable();
+            renderOffenders();
+
+            // Start real-time simulation
+            simulateRealTimeUpdates();
+
+            console.log('Supervisor Dashboard initialized');
+        }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>
